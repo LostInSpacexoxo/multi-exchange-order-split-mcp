@@ -7,3 +7,4 @@ export {
   type Level,
 } from "./domain.js";
 export { optimizeOrderSplit } from "./optimizer.js";
+export { fetchMultiVenueBooks } from "./books.js";
