@@ -8,3 +8,4 @@ export {
 } from "./domain.js";
 export { optimizeOrderSplit } from "./optimizer.js";
 export { fetchMultiVenueBooks } from "./books.js";
+export { planSplitOrders, limits, type PlannedOrder } from "./plan.js";
