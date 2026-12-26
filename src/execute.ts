@@ -1,22 +1,37 @@
-import { cancelSchema, executeSchema, type ParentOrder } from "./domain.js";
+import {
+  cancelSchema,
+  executeSchema,
+  type ParentOrder,
+  type Venue,
+} from "./domain.js";
 import { Journal } from "./journal.js";
-import { planSplitOrders } from "./plan.js";
+import { planSplitOrders, type SplitPlan } from "./plan.js";
 import { cancel, closed, credentials, submit } from "./trading.js";
 
 export interface ServerOptions {
   live?: boolean;
 }
+export type Receipt = { venue: Venue; receiptId: string } & (
+  | { state: "unknown" }
+  | { state: "unrecorded" | "closed" | "unverified"; orderId: string }
+);
+export type ExecutionResult =
+  | SplitPlan
+  | (Omit<SplitPlan, "dryRun"> & {
+      dryRun: false;
+      receipts: Receipt[];
+    });
 function requireLive(settings: ServerOptions) {
   if (settings.live !== true) throw new Error("Server requires --live");
 }
 export async function executeSplitOrder(
   input: ParentOrder & { live?: boolean },
   settings: ServerOptions = {},
-) {
+): Promise<ExecutionResult> {
   const { live, ...order } = executeSchema.parse(input);
   if (live) requireLive(settings);
   const plan = await planSplitOrders(order);
-  if (!live) return { ...plan, dryRun: true as const };
+  if (!live) return plan;
   if (plan.issues.length) throw new Error(plan.issues.join(", "));
   const clients = plan.orders.map((o) => credentials(o.venue));
   const journal = new Journal();
@@ -41,10 +56,14 @@ export async function executeSplitOrder(
         } catch {
           return { ...receipt, orderId, state: "unrecorded" as const };
         }
-        const verified = await closed({ ...o, orderId }, client).catch(
-          () => false,
+        // A failed journal write on one venue must not close the database
+        // while siblings are still submitting or recording receipts.
+        const verified = await confirmClosure(
+          journal,
+          receiptId,
+          { ...o, orderId },
+          client,
         );
-        if (verified) journal.markClosed(receiptId);
         return {
           ...receipt,
           orderId,
@@ -55,6 +74,20 @@ export async function executeSplitOrder(
     return { ...plan, dryRun: false as const, receipts };
   } finally {
     journal.close();
+  }
+}
+
+async function confirmClosure(
+  journal: Journal,
+  receiptId: string,
+  ...args: Parameters<typeof closed>
+) {
+  try {
+    if (!(await closed(...args))) return false;
+    journal.markClosed(receiptId);
+    return true;
+  } catch {
+    return false;
   }
 }
 
@@ -74,8 +107,7 @@ export async function cancelOwnedOrder(
     if (!live) return { ...result, dryRun: true as const };
     // Cancellation can race with an IOC fill. Only a terminal read releases a slot.
     await cancel(row, client).catch(() => undefined);
-    const verified = await closed(row, client).catch(() => false);
-    if (verified) journal.markClosed(receiptId);
+    const verified = await confirmClosure(journal, receiptId, row, client);
     return { ...result, dryRun: false as const, verifiedClosed: verified };
   } finally {
     journal.close();

@@ -165,7 +165,26 @@ function affordableBuy(book: Book, budget: Big) {
   }
   return best;
 }
-export async function planSplitOrders(input: ParentOrder) {
+export type PlannedOrder = ReturnType<typeof payload> & {
+  market: string;
+  assetId?: number;
+  receivedAt: number;
+  baseQty: string;
+  limitPrice: string;
+  estimatedUsd: string;
+  riskUsd: string;
+};
+export type SplitPlan = {
+  dryRun: true;
+  allocation: ReturnType<typeof optimizeOrderSplit>;
+  errors: Awaited<ReturnType<typeof fetchMultiVenueBooks>>["errors"];
+  orders: PlannedOrder[];
+  plannedRemainder: string;
+  riskUsd: string;
+  limits: typeof limits;
+  issues: string[];
+};
+export async function planSplitOrders(input: ParentOrder): Promise<SplitPlan> {
   const order = orderSchema.parse(input);
   const { books, errors, allocation } = await optimizeFromVenues(order);
   const issues: string[] = [];
@@ -235,6 +254,3 @@ export async function planSplitOrders(input: ParentOrder) {
     issues,
   };
 }
-export type PlannedOrder = Awaited<
-  ReturnType<typeof planSplitOrders>
->["orders"][number];

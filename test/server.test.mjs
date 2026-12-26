@@ -54,8 +54,10 @@ for (const mode of ["stdio", "http"])
         const order = { ...args, side: "buy", targetNotionalUsd: 25 };
         const call = (name, input) =>
           client.callTool({ name, arguments: input });
-        const books = await call("fetch_multi_venue_books", args);
-        assert.equal(books.structuredContent.books.length, 2);
+        const books = await call("fetch_multi_venue_books", {
+          symbol: args.symbol,
+        });
+        assert.equal(books.structuredContent.books.length, 10);
         const split = await call("optimize_order_split", {
           ...order,
           feeBps: { gateio: 10 },
@@ -78,7 +80,7 @@ for (const mode of ["stdio", "http"])
           (await call("plan_split_orders", { ...order, targetBaseQty: 2 }))
             .isError,
         );
-        assert.ok(s.calls.every((r) => r.method === "GET"));
+        assert.ok(s.calls.every((r) => publicData(r) !== undefined));
       },
       { env, preload: ["--import", "./test/redirect.mjs"], live },
     );

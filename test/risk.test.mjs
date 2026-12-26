@@ -162,3 +162,31 @@ test("lossy numeric IDs are never used as ownership evidence", async (t) => {
   );
   assert.equal(s.calls.filter((c) => c.path === "/api/v3/order").length, 1);
 });
+test("a closure journal failure leaves sibling receipts intact", async (t) => {
+  temporary(t);
+  for (const v of ["BINANCE", "GATEIO"]) {
+    process.env[v + "_API_KEY"] = randomUUID();
+    process.env[v + "_API_SECRET"] = randomUUID();
+  }
+  const s = await mock((c) => {
+    if (c.path === "/api/v3/order") return { orderId: 42, status: "FILLED" };
+    if (c.path.startsWith("/api/v4/spot/orders"))
+      return { id: "43", status: "closed" };
+    return publicData(c);
+  });
+  t.after(s.close);
+  const original = Journal.prototype.markClosed;
+  t.mock.method(Journal.prototype, "markClosed", function (receipt) {
+    if (this.owned(receipt).venue === "gateio") throw new Error("write failed");
+    original.call(this, receipt);
+  });
+  const { receipts } = await executeSplitOrder(
+    { ...input, ...live, venues: ["gateio", "binance"], maxVenueShare: 0.5 },
+    live,
+  );
+  assert.deepEqual(
+    receipts.map((r) => r.state),
+    ["unverified", "closed"],
+  );
+  assert.equal(receipts[1].orderId, "42");
+});
