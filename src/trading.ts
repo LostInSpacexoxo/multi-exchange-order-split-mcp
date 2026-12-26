@@ -59,12 +59,25 @@ function id(v: unknown) {
   if (typeof v === "string" && /^[a-zA-Z0-9_-]{1,100}$/.test(v)) return v;
   throw new Error("Missing or invalid order identifier");
 }
+function numericId(value: unknown) {
+  const original = id(value);
+  const number = Number(original);
+  if (
+    !Number.isSafeInteger(number) ||
+    number <= 0 ||
+    String(number) !== original
+  )
+    throw new Error("Invalid numeric order ID");
+  return number;
+}
 export async function submit(o: PlannedOrder, c: Auth): Promise<string> {
   switch (o.venue) {
     case "gateio":
       return id((await c.gateio().submitSpotOrder(o.params)).id);
-    case "kucoin":
-      return id((await c.kucoin().submitHFOrder(o.params)).data.orderId);
+    case "kucoin": {
+      const r = await c.kucoin().submitHFOrder(o.params);
+      return id(r.code === "200000" && r.data.orderId);
+    }
     case "coinbase": {
       const r = await c.coinbase().submitOrder(o.params);
       return id(r.success && r.success_response?.order_id);
@@ -72,13 +85,15 @@ export async function submit(o: PlannedOrder, c: Auth): Promise<string> {
     case "hyperliquid": {
       const r = await c.hyperliquid().submitOrder(o.params);
       const s = r.status === "ok" ? r.response.data.statuses[0] : undefined;
-      return id(
-        s &&
-          ("filled" in s
-            ? s.filled.oid
-            : "resting" in s
-              ? s.resting.oid
-              : null),
+      return String(
+        numericId(
+          s &&
+            ("filled" in s
+              ? s.filled.oid
+              : "resting" in s
+                ? s.resting.oid
+                : null),
+        ),
       );
     }
     case "kraken": {
@@ -94,7 +109,9 @@ export async function submit(o: PlannedOrder, c: Auth): Promise<string> {
       return id(r.status === "ok" && r.data);
     }
     case "binance":
-      return id((await c.binance().submitNewOrder(o.params)).orderId);
+      return String(
+        numericId((await c.binance().submitNewOrder(o.params)).orderId),
+      );
     case "bybit": {
       const r = await c.bybit().submitOrder(o.params);
       return id(r.retCode === 0 && r.result.orderId);
@@ -131,13 +148,13 @@ export async function cancel(
     case "hyperliquid":
       return c
         .hyperliquid()
-        .cancelOrders({ cancels: [{ a: assetId!, o: Number(orderId) }] });
+        .cancelOrders({ cancels: [{ a: assetId!, o: numericId(orderId) }] });
     case "kraken":
       return c.kraken().cancelOrder({ txid: orderId });
     case "htx":
       return c.htx().cancelOrderById({ orderId, symbol });
     case "binance":
-      return c.binance().cancelOrder({ symbol, orderId: Number(orderId) });
+      return c.binance().cancelOrder({ symbol, orderId: numericId(orderId) });
     case "bybit":
       return c.bybit().cancelOrder({ category: "spot", symbol, orderId });
     case "okx":
@@ -202,7 +219,7 @@ export async function closed(
     case "binance": {
       const r = await c
         .binance()
-        .getOrder({ symbol, orderId: Number(orderId) });
+        .getOrder({ symbol, orderId: numericId(orderId) });
       return (
         String(r.orderId) === orderId &&
         [

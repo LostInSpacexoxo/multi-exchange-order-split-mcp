@@ -146,6 +146,25 @@ export async function optimizeFromVenues(input: ParentOrder) {
   });
   return { books, errors, allocation: optimizeOrderSplit(order, books) };
 }
+// A single IOC can fill entirely at the last price. For each possible
+// limit take the smaller of visible lots and lots affordable at that price.
+function affordableBuy(book: Book, budget: Big) {
+  let depth = Big(0),
+    best = Big(0);
+  for (const [price, size] of book.asks) {
+    depth = depth.plus(size);
+    const lotCost = Big(price).times(book.lot);
+    const maxQty = budget
+      .minus(budget.mod(lotCost))
+      .div(lotCost)
+      .times(book.lot);
+    const visible = depth.minus(depth.mod(book.lot));
+    const candidate = visible.lt(maxQty) ? visible : maxQty;
+    if (candidate.gt(best)) best = candidate;
+    if (visible.gte(maxQty)) break;
+  }
+  return best;
+}
 export async function planSplitOrders(input: ParentOrder) {
   const order = orderSchema.parse(input);
   const { books, errors, allocation } = await optimizeFromVenues(order);
@@ -155,7 +174,10 @@ export async function planSplitOrders(input: ParentOrder) {
   const orders = allocation.children.flatMap((child) => {
     const b = books.find((b) => b.venue === child.venue)!;
     const amount = Big(child.baseQty);
-    const qty = amount.minus(amount.mod(b.lot));
+    const qty =
+      order.targetNotionalUsd && order.side === "buy"
+        ? affordableBuy(b, Big(child.grossQuote))
+        : amount.minus(amount.mod(b.lot));
     let left = qty,
       gross = Big(0),
       limit = Big(0);

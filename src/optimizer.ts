@@ -72,7 +72,7 @@ export function optimizeOrderSplit(
     const sorted = levels.map((l) => ({
       l,
       score: l.rate
-        .plus(1 * sign)
+        .plus(sign)
         .times(quote ? 1 : l.price)
         .minus(quote ? reference.times(sign).div(l.price) : 0),
     }));
@@ -129,6 +129,7 @@ export function optimizeOrderSplit(
   };
   const child = (f: Fill) => ({
     venue: f.venue,
+    grossQuote: f.gross.toFixed(),
     limitPrice: f.price.toFixed(),
     ...metrics(f.size, f.gross, f.fee),
   });

@@ -146,7 +146,9 @@ async function fetchOne(
         (u) =>
           token(u.tokens[0]).name === base && token(u.tokens[1]).name === quote,
       );
-      check(m && Number.isSafeInteger(m.index) && m.index >= 0);
+      check(
+        m && Number.isSafeInteger(m.index) && m.index >= 0 && m.index < 90000,
+      );
       const d = await c.getOrderBook({ coin: m.name });
       check(d.coin === m.name);
       const rows = (r: (typeof d.levels)[0]) => r.map((l) => [l.px, l.sz]);

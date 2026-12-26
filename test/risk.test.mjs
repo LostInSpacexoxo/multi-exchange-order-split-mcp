@@ -122,3 +122,43 @@ test("concurrent ambiguous submissions stay reserved, even after restart", async
   await assert.rejects(run(), /cap/);
   assert.equal(s.calls.filter((c) => c.method === "POST").length, 3);
 });
+test("a multi-level IOC cannot spend more than the allocated quote budget at its limit", async (t) => {
+  const s = await mock((c) =>
+    c.path === "/api/v3/depth"
+      ? {
+          asks: [
+            ["100", "0.1"],
+            ["125", "1"],
+          ],
+          bids: [["99", "2"]],
+        }
+      : publicData(c),
+  );
+  t.after(s.close);
+  const plan = await executeSplitOrder(input);
+  assert.equal(plan.allocation.baseQty, "0.18");
+  assert.equal(plan.orders[0].baseQty, "0.16");
+  assert.equal(plan.orders[0].limitPrice, "125");
+  assert.equal(plan.riskUsd, "20");
+  assert.equal(plan.plannedRemainder, "2.5");
+});
+test("lossy numeric IDs are never used as ownership evidence", async (t) => {
+  temporary(t);
+  process.env.BINANCE_API_KEY = randomUUID();
+  process.env.BINANCE_API_SECRET = randomUUID();
+  const s = await mock((c) =>
+    c.path === "/api/v3/order"
+      ? { orderId: "9007199254740993" }
+      : publicData(c),
+  );
+  t.after(s.close);
+  const {
+    receipts: [r],
+  } = await executeSplitOrder({ ...input, ...live }, live);
+  assert.equal(r.state, "unknown");
+  await assert.rejects(
+    cancelOwnedOrder({ receiptId: r.receiptId, ...live }, live),
+    /No open/,
+  );
+  assert.equal(s.calls.filter((c) => c.path === "/api/v3/order").length, 1);
+});
