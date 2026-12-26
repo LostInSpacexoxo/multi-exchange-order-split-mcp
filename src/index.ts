@@ -9,3 +9,8 @@ export {
 export { optimizeOrderSplit } from "./optimizer.js";
 export { fetchMultiVenueBooks } from "./books.js";
 export { planSplitOrders, limits, type PlannedOrder } from "./plan.js";
+export {
+  executeSplitOrder,
+  cancelOwnedOrder,
+  type ServerOptions,
+} from "./execute.js";
