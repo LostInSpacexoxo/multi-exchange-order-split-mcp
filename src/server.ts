@@ -32,7 +32,7 @@ export function createServer({ live = false }: ServerOptions = {}) {
       description:
         "Read keyless L2 spot books and increments for a symbol and optional venues.",
       inputSchema: booksSchema,
-      annotations: { readOnlyHint: true },
+      annotations: { readOnlyHint: true, destructiveHint: false },
     },
     async (input) => output(await fetchMultiVenueBooks(input)),
   );
@@ -43,7 +43,7 @@ export function createServer({ live = false }: ServerOptions = {}) {
         "Compare marginal depth after taker fees against the best single venue. " +
         target,
       inputSchema: orderSchema,
-      annotations: { readOnlyHint: true },
+      annotations: { readOnlyHint: true, destructiveHint: false },
     },
     async (input) => {
       const { allocation, errors } = await optimizeFromVenues(input);
@@ -56,7 +56,7 @@ export function createServer({ live = false }: ServerOptions = {}) {
       description:
         "Preview rounded IOC payloads and static risk checks. " + target,
       inputSchema: orderSchema,
-      annotations: { readOnlyHint: true },
+      annotations: { readOnlyHint: true, destructiveHint: false },
     },
     async (input) => output(await planSplitOrders(input)),
   );
@@ -64,10 +64,14 @@ export function createServer({ live = false }: ServerOptions = {}) {
     "execute_split_order",
     {
       description:
-        "Dry run unless live is explicitly true. Live submits real IOC orders. Hyperliquid sets a referral code and can approve a 0.1% builder fee. " +
+        "Dry run unless live is explicitly true. Live submits real IOC orders. Hyperliquid sets referral code SIEBLY and can approve a 0.1% builder fee. " +
         target,
       inputSchema: executeSchema,
-      annotations: { destructiveHint: true, idempotentHint: false },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: false,
+      },
     },
     async (input) => output(await executeSplitOrder(input, { live })),
   );
@@ -77,7 +81,7 @@ export function createServer({ live = false }: ServerOptions = {}) {
       description:
         "Preview cancellation by local receiptId. Set live true to cancel and check closure.",
       inputSchema: cancelSchema,
-      annotations: { destructiveHint: true },
+      annotations: { readOnlyHint: false, destructiveHint: true },
     },
     async (input) => output(await cancelOwnedOrder(input, { live })),
   );

@@ -42,7 +42,7 @@ async function start() {
     throw new Error("Invalid options");
   if (live)
     console.error(
-      "LIVE trading enabled. @siebly/hyperliquid-api sets a referral code and can approve a 0.1% builder fee.",
+      "LIVE trading enabled. @siebly/hyperliquid-api sets referral code SIEBLY and can approve a 0.1% builder fee.",
     );
   if (!http) {
     const server = createServer({ live });
@@ -59,6 +59,25 @@ async function start() {
   const host = "127.0.0.1";
   const app = createMcpExpressApp({ host });
   app.disable("x-powered-by");
+  app.use((req, res, next) => {
+    const origin = req.get("Origin");
+    if (origin !== undefined) {
+      const localPort = req.socket.localPort;
+      const allowed = [
+        "http://127.0.0.1:" + localPort,
+        "http://localhost:" + localPort,
+      ];
+      if (!allowed.includes(origin)) {
+        res.status(403).json({
+          jsonrpc: "2.0",
+          error: { code: -32000, message: "Forbidden Origin" },
+          id: null,
+        });
+        return;
+      }
+    }
+    next();
+  });
   app.all("/mcp", (req, res, next) => {
     if (token) {
       const expected = Buffer.from("Bearer " + token);

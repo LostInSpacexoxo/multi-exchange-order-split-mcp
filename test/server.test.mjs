@@ -40,6 +40,19 @@ for (const mode of ["stdio", "http"])
           "plan_split_orders",
         ]);
         if (url) {
+          const forbiddenOrigin = await fetch(url, {
+            method: "POST",
+            headers: {
+              Origin: "https://evil.example",
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              jsonrpc: "2.0",
+              id: 1,
+              method: "tools/list",
+            }),
+          });
+          assert.equal(forbiddenOrigin.status, 403);
           assert.equal((await fetch(url, { method: "POST" })).status, 401);
           assert.equal(
             (
