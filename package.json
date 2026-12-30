@@ -1,6 +1,18 @@
 {
   "name": "multi-exchange-order-split-mcp",
   "version": "0.1.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/LostInSpacexoxo/multi-exchange-order-split-mcp.git"
+  },
+  "homepage": "https://github.com/LostInSpacexoxo/multi-exchange-order-split-mcp#readme",
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "order-book",
+    "order-splitting",
+    "siebly"
+  ],
   "description": "Fee-aware spot liquidity splitter and guarded IOC order planner for MCP",
   "type": "module",
   "license": "MIT",

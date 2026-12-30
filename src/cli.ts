@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import type express from "express";
 import { parseArgs } from "node:util";
 import { once } from "node:events";
 import { timingSafeEqual } from "node:crypto";
@@ -112,6 +113,34 @@ async function start() {
       if (!res.headersSent) res.sendStatus(500);
     }
   });
+  app.use(
+    (
+      error: unknown,
+      _req: express.Request,
+      res: express.Response,
+      _next: express.NextFunction,
+    ) => {
+      const status =
+        typeof error === "object" &&
+        error !== null &&
+        "status" in error &&
+        typeof error.status === "number" &&
+        error.status >= 400 &&
+        error.status < 500
+          ? error.status
+          : 500;
+      if (!res.headersSent)
+        res.status(status).json({
+          jsonrpc: "2.0",
+          error: {
+            code: status === 400 ? -32700 : -32600,
+            message:
+              status === 500 ? "Internal server error" : "Invalid request",
+          },
+          id: null,
+        });
+    },
+  );
   const listener = app.listen(port, host);
   await once(listener, "listening");
   const address = listener.address();
